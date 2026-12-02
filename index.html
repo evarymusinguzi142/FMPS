@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>FMPIS – Farmer Market Price Information System</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f2f6f3;--ink:#10231a;--mute:#5a6e62;--card:#fff;--line:#d3ded6;--acc:#1f6b45;--accink:#fff;--amber:#b87a06;--bad:#b3402b;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0c1611;--ink:#e3eee6;--mute:#93a99b;--card:#14221a;--line:#27382e;--acc:#5bc08a;--accink:#08140d;--amber:#e3b04a;--bad:#ef8a73}}
+:root[data-theme="dark"]{--bg:#0c1611;--ink:#e3eee6;--mute:#93a99b;--card:#14221a;--line:#27382e;--acc:#5bc08a;--accink:#08140d;--amber:#e3b04a;--bad:#ef8a73}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.5 "Bricolage Grotesque",system-ui,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:16px 18px 48px}
+nav{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0 18px}
+.logo{font-weight:800;font-size:19px;cursor:pointer}.logo span{color:var(--acc)}
+h1{font-size:clamp(26px,5vw,40px);line-height:1.1;margin:8px 0 10px;font-weight:800}
+h2{font-size:18px;margin:0 0 10px}p{margin:0 0 10px}.mute{color:var(--mute)}
+button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:9px 14px}
+button:hover{border-color:var(--acc)}button.pri{background:var(--acc);color:var(--accink);border-color:var(--acc);font-weight:600}
+button:disabled{opacity:.5;cursor:not-allowed}:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:18px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+.card h3{margin:0 0 4px;font-size:18px}.card ul{padding-left:18px;margin:8px 0 14px;color:var(--mute);font-size:14px}
+.pill{display:inline-block;font-size:12px;padding:2px 9px;border-radius:99px;border:1px solid var(--line);color:var(--mute)}
+.loc{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0 0}.loc .pill{font-size:14px;padding:6px 14px;color:var(--ink);background:var(--card)}
+form{display:flex;flex-direction:column;gap:12px}label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute)}
+input,select{font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.auth{max-width:440px;margin:10px auto}.msg{font-weight:600;margin:0 0 10px}.err{color:var(--bad)}.ok{color:var(--acc)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 16px}.tabs button[aria-selected="true"]{background:var(--acc);color:var(--accink);border-color:var(--acc)}
+.sc{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:460px}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line)}th{color:var(--mute);font-size:13px;font-weight:600}
+.up{color:var(--acc)}.dn{color:var(--bad)}.inl{flex-direction:row;flex-wrap:wrap;align-items:end;margin-bottom:14px}
+.demo{font-size:13px;color:var(--mute);border-top:1px dashed var(--line);padding-top:10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav><div class="logo" id="home">FM<span>PIS</span></div><div id="bar"></div></nav>
+<div id="view"></div>
+</div>
+<script>
+const C={potato:'Irish potatoes',beans:'Beans',maize:'Maize'},CK=Object.keys(C),M=['Kabale Municipality','Bubare','Kamuganguzi'];
+const P={potato:[1150,880,850],beans:[3100,2900,2750],maize:[1050,950,900]},OLD={potato:[1200,900,850],beans:[3200,2900,2800],maize:[1100,950,900]};
+const ROLES={admin:'Administrator',seller:'Seller (farmer)',buyer:'Buyer'};
+const PRIV={'View market prices':[1,1,1],'Browse produce listings':[1,1,1],'Post own produce':[1,1,0],'Request produce from sellers':[1,0,1],'Update market prices':[1,0,0],'Remove any listing':[1,0,0],'Assign roles, suspend or reset users':[1,0,0]};
+const users={'0700000000':{name:'System Admin',role:'admin',area:0,pin:'1234',on:1},'0772000111':{name:'Mugisha',role:'seller',area:1,pin:'1111',on:1},'0759000333':{name:'Atuhaire',role:'seller',area:2,pin:'3333',on:1},'0701000222':{name:'Kato Traders',role:'buyer',area:0,pin:'2222',on:1}};
+let L=[{id:1,ph:'0772000111',crop:'potato',qty:300,price:900,st:'open'},{id:2,ph:'0759000333',crop:'potato',qty:150,price:850,st:'open'},{id:3,ph:'0759000333',crop:'beans',qty:80,price:2800,st:'open'}];
+let R=[],nid=4,me=null,page='home',intent='seller',mode='in',tab='prices',note='',nc='err';
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ugx=n=>'UGX '+n.toLocaleString('en-UG'),R_=i=>['admin','seller','buyer'][i];
+const can=p=>me&&PRIV[p][['admin','seller','buyer'].indexOf(users[me].role)];
+
+function home(){return `<h1>Fresh market prices for every farmer in Kabale.</h1>
+<p class="mute" style="max-width:60ch">Sign in to check prices, sell produce or find buyers. The administrator controls who can do what.</p>
+<div class="grid">
+<div class="card"><h3>🌱 Farmer / Seller</h3><ul><li>See current market prices</li><li>Post produce for sale</li><li>Accept buyer requests</li></ul><button class="pri" data-go="seller">Sign in as seller</button></div>
+<div class="card"><h3>🛒 Buyer</h3><ul><li>See current market prices</li><li>Search available produce</li><li>Send requests to farmers</li></ul><button class="pri" data-go="buyer">Sign in as buyer</button></div>
+<div class="card"><h3>🛡️ Administrator</h3><ul><li>Assign roles and privileges</li><li>Suspend users, reset PINs</li><li>Update prices, remove listings</li></ul><button class="pri" data-go="admin">Admin sign in</button></div></div>
+<div class="card"><h2>Where to sign in</h2><p class="mute">Choose your area when you register. FMPIS serves these locations in Kabale District:</p>
+<div class="loc">${M.map(m=>'<span class="pill">📍 '+m+'</span>').join('')}</div>
+</div>
+<div class="card" style="margin-top:14px"><h2>📱 Basic phone? Create your account here</h2><p class="mute">No smartphone or internet needed. Pick the point nearest to you:</p>
+<div class="grid" style="margin:10px 0">${M.map((m,i)=>'<div class="card" style="padding:14px"><b>📍 '+m+'</b><p class="mute" style="margin:4px 0 0;font-size:14px">'+['Registration desk at the main market','Registration desk at the trading centre','Registration desk at the village market'][i]+'<br>Ask for the FMPIS agent</p></div>').join('')}</div>
+<p><b>Register yourself by phone:</b></p><ol class="mute" style="margin:0 0 10px;padding-left:20px"><li>Dial <b>*123#</b></li><li>Enter your name</li><li>Choose <b>1 Seller (farmer)</b> or <b>2 Buyer</b></li><li>Choose your location (Kabale Municipality, Bubare or Kamuganguzi)</li><li>You receive an SMS with your PIN, which also works on this website</li></ol>
+${ussd()}<p class="mute">After registering, send an SMS such as <b>SELL MAIZE 200 1100</b> (crop, kg, price per kg) to post produce, or <b>BUY BEANS</b> to find sellers.</p>
+<p class="demo">Demo note: registration points and the *123# code are placeholders until the real agent locations and telecom shortcode are confirmed.</p></div>`}
+
+function auth(){const ad=intent==='admin',t=ROLES[intent];
+let h=(note?`<p class="msg ${nc}">${esc(note)}</p>`:'');
+if(mode==='in'||ad){h+=`<h2>${t} sign in</h2><form id="lf"><label>Phone number<input name="ph" inputmode="numeric" required></label><label>PIN<input name="pin" type="password" inputmode="numeric" maxlength="4" required></label><button class="pri">Sign in</button></form>`+(ad?'':`<p class="mute" style="margin-top:12px">New here? <a href="#" data-mode="up">Create a ${t.toLowerCase()} account</a></p>`)
++`<p class="demo">Demo login: ${intent==='admin'?'0700000000 / 1234':intent==='seller'?'0772000111 / 1111':'0701000222 / 2222'}</p>`}
+else h+=`<h2>Create ${t.toLowerCase()} account</h2><form id="rf"><label>Full name<input name="name" required></label><label>Phone number<input name="ph" inputmode="numeric" placeholder="0771234567" required></label><label>4-digit PIN<input name="pin" type="password" inputmode="numeric" maxlength="4" required></label><label>Your location<select name="area">${M.map((m,i)=>`<option value="${i}">${m}</option>`).join('')}</select></label><button class="pri">Create account</button></form><p class="mute" style="margin-top:12px">Already registered? <a href="#" data-mode="in">Sign in</a></p>`;
+return `<div class="card auth">${h}</div><p style="text-align:center"><a href="#" id="back">← Back</a></p>`}
+
+function dash(){const u=users[me],r=u.role;
+const T=[['prices','Prices'],['listings','Listings'],['req','Requests']];if(r==='admin')T.push(['users','Users & roles']);T.push(['access','Access rights']);
+if(!T.some(t=>t[0]===tab))tab='prices';
+return `<h1 style="font-size:26px">Hello, ${esc(u.name)}</h1><p class="mute"><span class="pill">${ROLES[r]}</span> 📍 ${M[u.area]}</p>
+<div class="tabs" role="tablist">${T.map(t=>`<button role="tab" data-t="${t[0]}" aria-selected="${tab===t[0]}">${t[1]}</button>`).join('')}</div><div class="card">${({prices,listings,req,users:vUsers,access})[tab]()}</div>`}
+
+function prices(){return '<h2>Market prices per kg</h2><div class="sc"><table><tr><th>Crop</th>'+M.map(m=>'<th>'+m+'</th>').join('')+'</tr>'+CK.map(c=>'<tr><td>'+C[c]+'</td>'+M.map((m,i)=>{const d=P[c][i]-OLD[c][i];return '<td>'+ugx(P[c][i])+' <span class="'+(d>0?'up':d<0?'dn':'mute')+'">'+(d>0?'▲':d<0?'▼':'–')+'</span></td>'}).join('')+'</tr>').join('')+'</table></div>'
++(can('Update market prices')?'<form class="inl" id="pf" style="margin-top:14px"><label>Crop<select name="c">'+CK.map(c=>'<option value="'+c+'">'+C[c]+'</option>').join('')+'</select></label><label>Market<select name="m">'+M.map((m,i)=>'<option value="'+i+'">'+m+'</option>').join('')+'</select></label><label>New price/kg<input name="v" type="number" min="1" required></label><button class="pri">Update price</button></form>':'<p class="mute" style="margin-top:12px">Only the administrator can update prices.</p>')}
+
+function listings(){const rows=L.filter(l=>l.st==='open'),r=users[me].role;
+return '<h2>Produce for sale</h2>'+(rows.length?'<div class="sc"><table><tr><th>Crop</th><th>Qty</th><th>Price/kg</th><th>Seller</th><th>Location</th><th></th></tr>'+rows.map(l=>{const s=users[l.ph],own=l.ph===me;return '<tr><td>'+C[l.crop]+'</td><td>'+l.qty+' kg</td><td>'+ugx(l.price)+'</td><td>'+esc(s.name)+'</td><td>'+M[s.area]+'</td><td>'+(can('Request produce from sellers')&&r==='buyer'?'<button data-req="'+l.id+'">Request</button>':'')+((own||can('Remove any listing'))?'<button data-del="'+l.id+'">Remove</button>':'')+'</td></tr>'}).join('')+'</table></div>':'<p class="mute">No open listings.</p>')
++(can('Post own produce')?'<h2 style="margin-top:18px">Post produce</h2><form class="inl" id="sf"><label>Crop<select name="c">'+CK.map(c=>'<option value="'+c+'">'+C[c]+'</option>').join('')+'</select></label><label>Quantity (kg)<input name="q" type="number" min="1" required></label><label>Price/kg (UGX)<input name="p" type="number" min="1" required></label><button class="pri">Post</button></form>':'')}
+
+function req(){const r=users[me].role,mine=R.filter(x=>r==='buyer'?x.b===me:L.find(l=>l.id===x.l).ph===me||r==='admin');
+if(!mine.length)return '<h2>Requests</h2><p class="mute">'+(r==='buyer'?'Request produce from the Listings tab.':'No buyer requests yet.')+'</p>';
+return '<h2>Requests</h2><div class="sc"><table><tr><th>Produce</th><th>Buyer</th><th>Status</th><th></th></tr>'+mine.map(x=>{const l=L.find(l=>l.id===x.l);return '<tr><td>'+C[l.crop]+' '+l.qty+'kg</td><td>'+esc(users[x.b].name)+'</td><td><span class="pill">'+x.s+'</span></td><td>'+(x.s==='pending'&&l.ph===me?'<button class="pri" data-acc="'+x.id+'">Accept</button>':x.s==='accepted'?'Seller: '+l.ph:'')+'</td></tr>'}).join('')+'</table></div>'}
+
+function vUsers(){return '<h2>Users & roles</h2><p class="mute">Changes apply immediately.</p><div class="sc"><table><tr><th>Name</th><th>Phone</th><th>Location</th><th>Role</th><th>Status</th><th></th></tr>'+Object.keys(users).map(p=>{const u=users[p],s=p===me;return '<tr><td>'+esc(u.name)+(s?' (you)':'')+'</td><td>'+p+'</td><td>'+M[u.area]+'</td><td><select data-role="'+p+'" '+(s?'disabled':'')+'>'+Object.keys(ROLES).map(r=>'<option value="'+r+'"'+(u.role===r?' selected':'')+'>'+ROLES[r]+'</option>').join('')+'</select></td><td><span class="pill">'+(u.on?'active':'suspended')+'</span></td><td><button data-su="'+p+'" '+(s?'disabled':'')+'>'+(u.on?'Suspend':'Reactivate')+'</button> <button data-rp="'+p+'">Reset PIN</button></td></tr>'}).join('')+'</table></div>'}
+
+function access(){return '<h2>Access rights by role</h2><div class="sc"><table><tr><th>Privilege</th><th>Admin</th><th>Seller</th><th>Buyer</th></tr>'+Object.keys(PRIV).map(k=>'<tr><td>'+k+'</td>'+PRIV[k].map(v=>'<td>'+(v?'<span class="ok">Yes</span>':'<span class="mute">No</span>')+'</td>').join('')+'</tr>').join('')+'</table></div>'}
+
+let U={on:0};
+function ussd(){
+if(!U.on)return '<div class="card" style="padding:14px;margin:12px 0"><h3 style="font-size:16px">Try *123# here</h3><p class="mute" style="font-size:14px">Enter a phone number, then dial. New numbers are registered; existing numbers can sign in.</p><form class="inl" id="ud"><label>Phone number<input name="ph" inputmode="numeric" placeholder="0771234567" required></label><button class="pri">Dial *123#</button></form></div>';
+return '<div class="card" style="padding:14px;margin:12px 0;max-width:380px"><h3 style="font-size:16px">*123# &middot; '+esc(U.ph)+'</h3><pre style="white-space:pre-wrap;background:#a5cf92;color:#10231a;border-radius:10px;padding:12px;font:15px/1.4 ui-monospace,monospace;margin:0 0 10px">'+esc(U.txt)+'</pre>'+(U.end?(U.done?'<button class="pri" id="ux-web">Open my account</button> ':'')+'<button id="ux-end">Close</button>':'<form class="inl" id="ur" style="margin:0"><label>Your reply<input id="ui" name="r" autocomplete="off" required></label><button class="pri">Send</button><button type="button" id="ux-end">Cancel</button></form>')+'</div>'}
+function ussdSub(id,v){
+if(id==='ud'){const ph=v('ph');U={on:1,ph,d:{},end:0,done:0};const u=users[ph];
+if(!/^0\d{9}$/.test(ph)){U.txt='Invalid number.\nUse 10 digits starting with 0.';U.end=1}
+else if(!u){U.step='name';U.txt='Welcome to FMPIS.\nEnter your name:'}
+else if(!u.on){U.txt='Account suspended.\nContact the administrator.';U.end=1}
+else{U.step='menu';U.txt='Welcome '+u.name+' ('+ROLES[u.role]+')\n1 Market prices\n2 Open listings\n3 Sign in to website'}return}
+const r=v('r'),ml='Your location:\n'+M.map((m,i)=>(i+1)+' '+m).join('\n');
+if(U.step==='name'){if(r.length<2){U.txt='Enter your name:';return}U.d.name=r;U.step='role';U.txt='Join as:\n1 Seller (farmer)\n2 Buyer'}
+else if(U.step==='role'){if(r!=='1'&&r!=='2'){U.txt='Choose 1 or 2.\n1 Seller (farmer)\n2 Buyer';return}U.d.role=r==='1'?'seller':'buyer';U.step='area';U.txt=ml}
+else if(U.step==='area'){const i=+r-1;if(!(i>=0&&i<M.length)){U.txt=ml;return}const pin=String(1000+Math.floor(Math.random()*9000));users[U.ph]={name:U.d.name,role:U.d.role,area:i,pin,on:1};U.txt='Registered, '+U.d.name+'!\n'+ROLES[U.d.role]+' in '+M[i]+'\nSMS: your PIN is '+pin+'.\nUse it to sign in on the website.';U.end=1;U.done=1}
+else if(U.step==='menu'){const u=users[U.ph];
+if(r==='1'){U.txt='Prices per kg, '+M[u.area]+':\n'+CK.map(c=>C[c]+' '+P[c][u.area]).join('\n');U.end=1}
+else if(r==='2'){const o=L.filter(l=>l.st==='open').slice(0,3);U.txt=o.length?o.map(l=>C[l.crop]+' '+l.qty+'kg @'+l.price).join('\n'):'No open listings.';U.end=1}
+else if(r==='3'){U.step='pin';U.txt='Enter your PIN:'}
+else U.txt='Choose 1, 2 or 3.\n1 Market prices\n2 Open listings\n3 Sign in to website'}
+else if(U.step==='pin'){if(users[U.ph].pin===r){me=U.ph;U={on:0};tab='prices'}else U.txt='Wrong PIN. Enter your PIN:'}}
+function draw(){$('#bar').innerHTML=me?`<span class="pill">${ROLES[users[me].role]}</span> <button id="out">Sign out</button>`:(page==='home'?'':'<button id="back2">Home</button>');
+$('#view').innerHTML=me?dash():page==='auth'?auth():home();const a=$('#ui');if(a)a.focus()}
+document.addEventListener('click',e=>{const t=e.target,d=t.dataset;
+if(t.id==='home'||t.id==='back'||t.id==='back2'){e.preventDefault();if(!me){page='home';note=''}draw();return}
+if(d.go){intent=d.go;mode='in';page='auth';note='';draw()}
+if(d.mode){e.preventDefault();mode=d.mode;note='';draw()}
+if(t.id==='out'){me=null;page='home';note='';draw()}
+if(t.id==='ux-end'){U={on:0};draw()}
+if(t.id==='ux-web'){me=U.ph;U={on:0};tab='prices';draw()}
+if(d.t){tab=d.t;draw()}
+if(d.del){const l=L.find(l=>l.id==d.del);if(l&&(l.ph===me||can('Remove any listing'))){l.st='removed';draw()}}
+if(d.req&&can('Request produce from sellers')){R.push({id:nid++,l:+d.req,b:me,s:'pending'});tab='req';draw()}
+if(d.acc){const x=R.find(x=>x.id==d.acc);if(x&&L.find(l=>l.id===x.l).ph===me){x.s='accepted';draw()}}
+if(d.su&&users[me].role==='admin'){users[d.su].on=users[d.su].on?0:1;draw()}
+if(d.rp&&users[me].role==='admin'){users[d.rp].pin=String(1000+Math.floor(Math.random()*9000));alert('New PIN for '+users[d.rp].name+': '+users[d.rp].pin);}});
+document.addEventListener('change',e=>{const p=e.target.dataset.role;if(p&&me&&users[me].role==='admin'&&p!==me){users[p].role=e.target.value;draw()}});
+document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,v=n=>f.elements[n].value.trim();
+if(f.id==='ud'||f.id==='ur'){ussdSub(f.id,v);draw();return}
+if(f.id==='lf'){const u=users[v('ph')];if(!u||u.pin!==v('pin')){note='Wrong phone number or PIN.';nc='err'}else if(!u.on){note='Account suspended. Contact the administrator.';nc='err'}else if(intent==='admin'&&u.role!=='admin'){note='This is not an administrator account.';nc='err'}else{me=v('ph');tab='prices';note=''}}
+if(f.id==='rf'){const ph=v('ph');if(!/^0\d{9}$/.test(ph)){note='Enter a 10-digit phone number starting with 0.'}else if(users[ph]){note='Already registered. Please sign in.'}else if(!/^\d{4}$/.test(v('pin'))){note='PIN must be 4 digits.'}else{users[ph]={name:v('name'),role:intent,area:+v('area'),pin:v('pin'),on:1};me=ph;tab='prices';note=''}nc='err'}
+if(f.id==='pf'&&can('Update market prices')){OLD[v('c')][+v('m')]=P[v('c')][+v('m')];P[v('c')][+v('m')]=+v('v')}
+if(f.id==='sf'&&can('Post own produce')){L.push({id:nid++,ph:me,crop:v('c'),qty:+v('q'),price:+v('p'),st:'open'});tab='listings'}
+draw()});
+draw();
+</script>
+</body>
+</html>
